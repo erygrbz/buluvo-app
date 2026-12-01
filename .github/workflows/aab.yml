@@ -3,6 +3,9 @@ name: Buluvo AAB (imzalı - Play)
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -220,3 +223,11 @@ jobs:
           name: buluvo-aab
           path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
+
+      - name: GitHub Release (AAB dogrudan indirilebilir)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.0.5-b1005
+          name: Buluvo 2.0.5 (1005)
+          body: "Imzali Play AAB - versionCode 1005. Konum izni + gercek simge + baglanti yok ekrani."
+          files: build/app/outputs/bundle/release/app-release.aab
