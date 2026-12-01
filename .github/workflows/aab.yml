@@ -29,7 +29,7 @@ jobs:
         run: flutter create --org com.buluvo --project-name buluvo --platforms=android .
 
       - name: Paketleri ekle
-        run: flutter pub add webview_flutter webview_flutter_android in_app_purchase url_launcher image_picker permission_handler
+        run: flutter pub add webview_flutter webview_flutter_android in_app_purchase url_launcher image_picker 'permission_handler:^11.3.1'
 
       - name: Play Billing Library surumu kontrolu (Play sarti >= 8.0.0)
         run: |
