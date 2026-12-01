@@ -2,6 +2,7 @@
 // Tam ekran WebView (adres çubuğu yok) + native splash + geri tuşu + foto yükleme
 // + dış link + native Google Play Billing köprüsü
 // + k83: bağlantı yok ekranı, tema → durum çubuğu, yakınlaştırma kapalı.
+// + 1005: web sayfasının konum (GPS) isteği → Android konum izni.
 //
 // Ödeme köprüsü: katman (BuluvoApp UA'sını tanıyınca) "Google Play ile öde"
 //   butonunu window.BLVNative.postMessage(JSON{sku}) çağırır. Flutter native
@@ -17,6 +18,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 const String kSite = 'https://buluvo.com';
 const String kUa =
@@ -114,6 +116,16 @@ class _WebShellState extends State<WebShell> {
       a.setMediaPlaybackRequiresUserGesture(false);
       // <input type="file"> → galeri / kamera (profil fotoğrafı yükleme)
       a.setOnShowFileSelector(_dosyaSec);
+      // navigator.geolocation → Android konum izni (bir kez sorulur, kalıcı)
+      a.setGeolocationPermissionsPromptCallbacks(
+        onShowPrompt: (request) async {
+          var st = await Permission.location.status;
+          if (!st.isGranted) st = await Permission.location.request();
+          return GeolocationPermissionsResponse(
+              allow: st.isGranted, retain: true);
+        },
+        onHidePrompt: () {},
+      );
     }
     _c = c;
   }
