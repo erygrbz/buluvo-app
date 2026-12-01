@@ -29,7 +29,7 @@ jobs:
         run: flutter create --org com.buluvo --project-name buluvo --platforms=android .
 
       - name: Paketleri ekle
-        run: flutter pub add webview_flutter webview_flutter_android in_app_purchase url_launcher image_picker
+        run: flutter pub add webview_flutter webview_flutter_android in_app_purchase url_launcher image_picker permission_handler
 
       - name: Play Billing Library surumu kontrolu (Play sarti >= 8.0.0)
         run: |
@@ -58,9 +58,10 @@ jobs:
           print('OK: Billing >= 8')
           PY
 
-      - name: Izinler (INTERNET + Play Billing)
+      - name: Izinler (INTERNET + Play Billing + Konum)
         run: |
-          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="com.android.vending.BILLING"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="com.android.vending.BILLING"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+          grep -c uses-permission android/app/src/main/AndroidManifest.xml
 
       - name: Paket adi com.buluvo.app + minSdk 24 + compileSdk/targetSdk 36 (Play sarti)
         run: |
@@ -210,8 +211,8 @@ jobs:
       - name: Kendi ekranimiz
         run: cp custom/main.dart lib/main.dart
 
-      - name: AAB derle (imzali release, versionCode 1004)
-        run: flutter build appbundle --release --build-number=1004 --build-name=2.0.4
+      - name: AAB derle (imzali release, versionCode 1005)
+        run: flutter build appbundle --release --build-number=1005 --build-name=2.0.5
 
       - name: AAB'yi yukle
         uses: actions/upload-artifact@v4
