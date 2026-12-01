@@ -231,3 +231,13 @@ jobs:
           name: Buluvo 2.0.5 (1005)
           body: "Imzali Play AAB - versionCode 1005. Konum izni + gercek simge + baglanti yok ekrani."
           files: build/app/outputs/bundle/release/app-release.aab
+
+      - name: AAB'yi aab-release dalina it (raw.githubusercontent.com CORS ile tarayicidan cekilebilsin)
+        run: |
+          mkdir -p /tmp/aabrepo && cd /tmp/aabrepo
+          git init -q && git checkout -q -b aab-release
+          cp "$GITHUB_WORKSPACE/build/app/outputs/bundle/release/app-release.aab" ./app-release.aab
+          sha256sum app-release.aab | tee SHA256.txt
+          git -c user.name=ci -c user.email=ci@buluvo.com add app-release.aab SHA256.txt
+          git -c user.name=ci -c user.email=ci@buluvo.com commit -qm "AAB 1005 (2.0.5)"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" aab-release
