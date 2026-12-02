@@ -75,7 +75,10 @@ jobs:
               print('HATA: app build.gradle bulunamadi'); sys.exit(1)
           for f in files:
               s = open(f).read()
-              s = s.replace('com.buluvo.buluvo', 'com.buluvo.app')
+              # YALNIZ applicationId degisir; namespace com.buluvo.buluvo kalir (MainActivity.kt paketi) — aksi halde
+              # manifestteki .MainActivity com.buluvo.app.MainActivity olur ve acilista ClassNotFoundException (1001-1005 hatasi)
+              s = s.replace('applicationId = "com.buluvo.buluvo"', 'applicationId = "com.buluvo.app"')
+              s = s.replace('applicationId "com.buluvo.buluvo"', 'applicationId "com.buluvo.app"')
               s = s.replace('flutter.minSdkVersion', '24')
               s = s.replace('flutter.targetSdkVersion', '36')
               s = s.replace('flutter.compileSdkVersion', '36')
@@ -96,6 +99,15 @@ jobs:
                   print('HATA: targetSdk 36 uygulanamadi'); sys.exit(1)
               if not re.search(r'minSdk(Version)?\s*=?\s*24', s):
                   print('HATA: minSdk 24 uygulanamadi'); sys.exit(1)
+              if 'com.buluvo.app' not in s:
+                  print('HATA: applicationId com.buluvo.app uygulanamadi'); sys.exit(1)
+              ns = re.search(r'namespace\s*=?\s*"([^"]+)"', s)
+              import pathlib
+              kt = list(pathlib.Path('android/app/src/main').rglob('MainActivity.kt')) + list(pathlib.Path('android/app/src/main').rglob('MainActivity.java'))
+              pk = re.search(r'package\s+([\w.]+)', open(kt[0]).read()).group(1) if kt else None
+              print('namespace:', ns.group(1) if ns else None, '| MainActivity paketi:', pk)
+              if not ns or not pk or ns.group(1) != pk:
+                  print('HATA: namespace ile MainActivity paketi farkli -> acilista ClassNotFoundException olur'); sys.exit(1)
           PY
           # Eski AGP ise compileSdk 36 uyarisini bastir (zararsiz)
           echo "android.suppressUnsupportedCompileSdk=36" >> android/gradle.properties
@@ -214,8 +226,8 @@ jobs:
       - name: Kendi ekranimiz
         run: cp custom/main.dart lib/main.dart
 
-      - name: AAB derle (imzali release, versionCode 1005)
-        run: flutter build appbundle --release --build-number=1005 --build-name=2.0.5
+      - name: AAB derle (imzali release, versionCode 1006)
+        run: flutter build appbundle --release --build-number=1006 --build-name=2.0.6
 
       - name: AAB'yi yukle
         uses: actions/upload-artifact@v4
@@ -227,9 +239,9 @@ jobs:
       - name: GitHub Release (AAB dogrudan indirilebilir)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.5-b1005
-          name: Buluvo 2.0.5 (1005)
-          body: "Imzali Play AAB - versionCode 1005. Konum izni + gercek simge + baglanti yok ekrani."
+          tag_name: v2.0.6-b1006
+          name: Buluvo 2.0.6 (1006)
+          body: "Imzali Play AAB - versionCode 1006. Acilis cokmesi duzeltildi (namespace/MainActivity)."
           files: build/app/outputs/bundle/release/app-release.aab
 
       - name: AAB'yi aab-release dalina it (raw.githubusercontent.com CORS ile tarayicidan cekilebilsin)
@@ -239,5 +251,5 @@ jobs:
           cp "$GITHUB_WORKSPACE/build/app/outputs/bundle/release/app-release.aab" ./app-release.aab
           sha256sum app-release.aab | tee SHA256.txt
           git -c user.name=ci -c user.email=ci@buluvo.com add app-release.aab SHA256.txt
-          git -c user.name=ci -c user.email=ci@buluvo.com commit -qm "AAB 1005 (2.0.5)"
+          git -c user.name=ci -c user.email=ci@buluvo.com commit -qm "AAB 1006 (2.0.6)"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" aab-release
