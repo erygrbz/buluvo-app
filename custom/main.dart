@@ -4,6 +4,11 @@
 // + k83: bağlantı yok ekranı, tema → durum çubuğu, yakınlaştırma kapalı.
 // + 1005: web sayfasının konum (GPS) isteği → Android konum izni.
 // + 1008: cihazdaki Google hesabıyla giriş (native hesap seçici); başarısızsa web akışı.
+// + 1009: mobil bildirimler. (a) Beğeni / profil ziyareti / eşleşme / yeni mesaj:
+//         uygulama açıkken veya arka planda canlıyken sunucu yoklanır ve Android
+//         bildirimi gösterilir. (b) Akşam 19:00-23:00 arasında rastgele saatte
+//         "bölgende çok kişi çevrimiçi" bildirimi — AlarmManager ile zamanlandığı
+//         için uygulama tamamen kapalıyken de düşer. FCM/Firebase gerekmez.
 // + 1007: gerçek sistem çubuğu boşlukları → CSS (--blv-ust/--blv-alt), klavye
 //         anında açılır (adjustResize).
 //
@@ -24,11 +29,117 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'dart:math';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/data/latest_all.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
 
 const String kSite = 'https://buluvo.com';
 const String kUa =
     'Mozilla/5.0 (Linux; Android 13; Buluvo) AppleWebKit/537.36 (KHTML, like Gecko) '
     'Chrome/122.0.0.0 Mobile Safari/537.36 BuluvoApp/2.0';
+
+/* ===================== 1009: BİLDİRİMLER ===================== */
+const String kBldKanal = 'blv_bildirim';
+const String kBldKanalAksam = 'blv_aksam';
+final FlutterLocalNotificationsPlugin kBld = FlutterLocalNotificationsPlugin();
+bool _bldHazir = false;
+
+Future<void> bldKur() async {
+  if (_bldHazir) return;
+  try {
+    tzdata.initializeTimeZones();
+    tz.setLocalLocation(tz.getLocation('Europe/Istanbul'));
+    await kBld.initialize(const InitializationSettings(
+      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+    ));
+    final and = kBld.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    await and?.createNotificationChannel(const AndroidNotificationChannel(
+      kBldKanal, 'Beğeni, eşleşme ve mesaj',
+      description: 'Biri seni beğendi, profiline baktı, eşleştiniz, mesaj geldi',
+      importance: Importance.high,
+    ));
+    await and?.createNotificationChannel(const AndroidNotificationChannel(
+      kBldKanalAksam, 'Akşam hatırlatması',
+      description: 'Bölgende çevrimiçi kişi bildirimi',
+      importance: Importance.defaultImportance,
+    ));
+    await and?.requestNotificationsPermission();
+    _bldHazir = true;
+  } catch (_) {}
+}
+
+NotificationDetails _bldAyrinti(String kanal, String ad) => NotificationDetails(
+      android: AndroidNotificationDetails(
+        kanal, ad,
+        importance: Importance.high, priority: Priority.high,
+        styleInformation: const BigTextStyleInformation(''),
+      ),
+    );
+
+Future<void> bldGoster(int id, String baslik, String metin) async {
+  try {
+    await bldKur();
+    await kBld.show(id, baslik, metin, _bldAyrinti(kBldKanal, 'Beğeni, eşleşme ve mesaj'));
+  } catch (_) {}
+}
+
+// 10) Akşam 19:00-23:00 arasında rastgele saat — önümüzdeki 7 gün için zamanlanır.
+// AlarmManager kullanıldığı için uygulama kapalı olsa da bildirim düşer.
+Future<void> bldAksamZamanla() async {
+  try {
+    await bldKur();
+    final simdi = tz.TZDateTime.now(tz.local);
+    for (var g = 0; g < 7; g++) {
+      final gun = simdi.add(Duration(days: g));
+      final tohum = gun.year * 10000 + gun.month * 100 + gun.day;
+      final dk = 19 * 60 + Random(tohum).nextInt(225); // 19:00 - 22:45
+      var an = tz.TZDateTime(tz.local, gun.year, gun.month, gun.day, dk ~/ 60, dk % 60);
+      if (!an.isAfter(simdi)) continue;
+      try { await kBld.cancel(1900 + g); } catch (_) {}
+      await kBld.zonedSchedule(
+        1900 + g,
+        'Bölgende hareket var 🔥',
+        'Yakınında çok kişi şu an çevrimiçi — hemen bir bak!',
+        an,
+        _bldAyrinti(kBldKanalAksam, 'Akşam hatırlatması'),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    }
+  } catch (_) {}
+}
+
+// 9) Sunucuyu yoklar; yeni olay varsa Android bildirimi gösterir.
+Future<void> bldYokla() async {
+  HttpClient? c;
+  try {
+    final pref = await SharedPreferences.getInstance();
+    final an = pref.getString('blv_bld_anahtar') ?? '';
+    if (an.isEmpty) return;
+    c = HttpClient();
+    c.connectionTimeout = const Duration(seconds: 10);
+    final req = await c.getUrl(Uri.parse('$kSite/_uye/bildirim-ozet?k=$an'));
+    req.headers.set('accept', 'application/json');
+    req.headers.set('user-agent', kUa);
+    final res = await req.close();
+    final govde = await res.transform(utf8.decoder).join();
+    if (res.statusCode != 200) return;
+    final j = jsonDecode(govde);
+    if (j is! Map || j['ok'] != true) return;
+    final olaylar = (j['olaylar'] is List) ? j['olaylar'] as List : const [];
+    var id = 1100;
+    for (final o in olaylar) {
+      if (o is! Map) continue;
+      final b = (o['baslik'] ?? '').toString();
+      if (b.isEmpty) continue;
+      await bldGoster(id++, b, (o['metin'] ?? '').toString());
+    }
+  } catch (_) {} finally {
+    try { c?.close(force: true); } catch (_) {}
+  }
+}
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,6 +149,7 @@ void main() {
     systemNavigationBarColor: Color(0xFF080810),
     statusBarIconBrightness: Brightness.light,
   ));
+  bldKur().then((_) => bldAksamZamanla());
   runApp(const BuluvoApp());
 }
 
@@ -77,7 +189,19 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState durum) {
+    super.didChangeAppLifecycleState(durum);
+    _onPlanda = durum == AppLifecycleState.resumed;
+    if (durum == AppLifecycleState.paused) {
+      bldYokla();
+    } else if (_onPlanda) {
+      bldAksamZamanla();
+    }
+  }
+
+  @override
   void dispose() {
+    _bldSaat?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _iapSub?.cancel();
     super.dispose();
@@ -225,8 +349,38 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
       if (data is Map && data['googleGiris'] == true) {
         await _googleGiris();
       }
+      // 1009: katman, oturumlu üyenin bildirim anahtarını verir
+      if (data is Map && data['bildirimAnahtar'] != null) {
+        await _bildirimAnahtarKaydet(data['bildirimAnahtar'].toString());
+      }
     } catch (_) {}
   }
+
+  // 1009: bildirim anahtarını sakla, izni iste, yoklamayı başlat.
+  Timer? _bldSaat;
+  Future<void> _bildirimAnahtarKaydet(String an) async {
+    if (an.length < 30) return;
+    try {
+      final pref = await SharedPreferences.getInstance();
+      final eski = pref.getString('blv_bld_anahtar');
+      if (eski != an) await pref.setString('blv_bld_anahtar', an);
+      await Permission.notification.request();
+      await bldKur();
+      await bldAksamZamanla();
+      _bldSaatKur();
+    } catch (_) {}
+  }
+
+  // Uygulama arka plandayken 25 sn'de bir yoklar; ön planda sayfa kendi
+  // bildirim şeridini gösterdiği için bildirim basmaz.
+  void _bldSaatKur() {
+    _bldSaat?.cancel();
+    _bldSaat = Timer.periodic(const Duration(seconds: 25), (_) {
+      if (_onPlanda) return;
+      bldYokla();
+    });
+  }
+  bool _onPlanda = true;
 
   // 1008: cihazdaki açık Google hesabıyla giriş.
   // Sunucudan web istemci kimliğini alır, Google'ın kendi hesap seçicisini açar,
