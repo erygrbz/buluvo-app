@@ -32,7 +32,7 @@ jobs:
         run: flutter create --org com.buluvo --project-name buluvo --platforms=android .
 
       - name: Paketleri ekle
-        run: flutter pub add webview_flutter webview_flutter_android in_app_purchase url_launcher image_picker 'permission_handler:^11.3.1' 'google_sign_in:^6.2.1' shared_preferences 'flutter_local_notifications:^17.2.2' 'timezone:^0.9.4'
+        run: flutter pub add webview_flutter webview_flutter_android in_app_purchase url_launcher image_picker 'permission_handler:^11.3.1' 'google_sign_in:^6.2.1' shared_preferences 'flutter_local_notifications:^17.2.2' 'timezone:^0.9.4' firebase_core firebase_messaging
 
       - name: Play Billing Library surumu kontrolu (Play sarti >= 8.0.0)
         run: |
@@ -111,6 +111,54 @@ jobs:
           PY
           # Eski AGP ise compileSdk 36 uyarisini bastir (zararsiz)
           echo "android.suppressUnsupportedCompileSdk=36" >> android/gradle.properties
+
+      - name: 1010 — google-services.json + Google Services gradle eklentisi
+        run: |
+          cp custom/google-services.json android/app/google-services.json
+          test -s android/app/google-services.json || { echo "HATA: google-services.json yok"; exit 1; }
+          python3 - <<'PY'
+          import glob, re, sys
+          SURUM = "4.4.2"
+          sfs = glob.glob('android/settings.gradle.kts') + glob.glob('android/settings.gradle')
+          if not sfs:
+              print('HATA: settings.gradle bulunamadi'); sys.exit(1)
+          for f in sfs:
+              s = open(f).read()
+              if 'com.google.gms.google-services' in s:
+                  print('settings zaten var:', f)
+              else:
+                  kts = f.endswith('.kts')
+                  satir = ('    id("com.google.gms.google-services") version "%s" apply false\n' % SURUM) if kts \
+                          else ("    id 'com.google.gms.google-services' version '%s' apply false\n" % SURUM)
+                  m = re.search(r'plugins\s*\{', s)
+                  if not m:
+                      print('HATA: settings plugins blogu yok'); sys.exit(1)
+                  s = s[:m.end()] + '\n' + satir + s[m.end():]
+                  open(f, 'w').write(s)
+                  print('settings guncellendi:', f)
+          afs = glob.glob('android/app/build.gradle.kts') + glob.glob('android/app/build.gradle')
+          for f in afs:
+              s = open(f).read()
+              if 'com.google.gms.google-services' in s:
+                  print('app zaten var:', f); continue
+              kts = f.endswith('.kts')
+              satir = '    id("com.google.gms.google-services")\n' if kts else "    id 'com.google.gms.google-services'\n"
+              m = re.search(r'plugins\s*\{', s)
+              if m:
+                  i, lv = m.end(), 1
+                  while i < len(s) and lv:
+                      if s[i] == '{': lv += 1
+                      elif s[i] == '}': lv -= 1
+                      i += 1
+                  kapanis = i - 1
+                  s = s[:kapanis] + satir + s[kapanis:]
+              else:
+                  s = ('apply plugin: "com.google.gms.google-services"\n' if not kts else 'apply(plugin = "com.google.gms.google-services")\n') + s
+              open(f, 'w').write(s)
+              print('app guncellendi:', f)
+              if 'com.google.gms.google-services' not in open(f).read():
+                  print('HATA: eklenti uygulanamadi'); sys.exit(1)
+          PY
 
       - name: 1009 — core library desugaring (flutter_local_notifications sarti)
         run: |
@@ -263,8 +311,8 @@ jobs:
       - name: Kendi ekranimiz
         run: cp custom/main.dart lib/main.dart
 
-      - name: AAB derle (imzali release, versionCode 1009)
-        run: flutter build appbundle --release --build-number=1009 --build-name=2.0.9
+      - name: AAB derle (imzali release, versionCode 1010)
+        run: flutter build appbundle --release --build-number=1010 --build-name=2.1.0
 
       - name: AAB'yi yukle
         uses: actions/upload-artifact@v4
@@ -276,9 +324,9 @@ jobs:
       - name: GitHub Release (AAB dogrudan indirilebilir)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.9-b1009
-          name: Buluvo 2.0.9 (1009)
-          body: "Imzali Play AAB - versionCode 1009. Mobil bildirimler: begeni / profil ziyareti / eslesme / yeni mesaj + aksam 19-23 arasi rastgele cevrimici bildirimi."
+          tag_name: v2.1.0-b1010
+          name: Buluvo 2.1.0 (1010)
+          body: "Imzali Play AAB - versionCode 1010. Firebase Cloud Messaging: uygulama kapaliyken de begeni / eslesme / mesaj bildirimi."
           files: build/app/outputs/bundle/release/app-release.aab
 
       - name: AAB'yi aab-release dalina it (raw.githubusercontent.com CORS ile tarayicidan cekilebilsin)
@@ -288,5 +336,5 @@ jobs:
           cp "$GITHUB_WORKSPACE/build/app/outputs/bundle/release/app-release.aab" ./app-release.aab
           sha256sum app-release.aab | tee SHA256.txt
           git -c user.name=ci -c user.email=ci@buluvo.com add app-release.aab SHA256.txt
-          git -c user.name=ci -c user.email=ci@buluvo.com commit -qm "AAB 1009 (2.0.9)"
+          git -c user.name=ci -c user.email=ci@buluvo.com commit -qm "AAB 1010 (2.1.0)"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" aab-release
