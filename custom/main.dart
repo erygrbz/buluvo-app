@@ -4,6 +4,9 @@
 // + k83: bağlantı yok ekranı, tema → durum çubuğu, yakınlaştırma kapalı.
 // + 1005: web sayfasının konum (GPS) isteği → Android konum izni.
 // + 1008: cihazdaki Google hesabıyla giriş (native hesap seçici); başarısızsa web akışı.
+// + 1010: Firebase Cloud Messaging — uygulama tamamen kapalıyken de beğeni /
+//         eşleşme / mesaj bildirimi düşer. Cihaz token'ı WebView içinden
+//         /_uye/fcm-kayit'e gönderilir (oturum çerezi orada).
 // + 1009: mobil bildirimler. (a) Beğeni / profil ziyareti / eşleşme / yeni mesaj:
 //         uygulama açıkken veya arka planda canlıyken sunucu yoklanır ve Android
 //         bildirimi gösterilir. (b) Akşam 19:00-23:00 arasında rastgele saatte
@@ -32,6 +35,8 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'dart:math';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -39,6 +44,24 @@ const String kSite = 'https://buluvo.com';
 const String kUa =
     'Mozilla/5.0 (Linux; Android 13; Buluvo) AppleWebKit/537.36 (KHTML, like Gecko) '
     'Chrome/122.0.0.0 Mobile Safari/537.36 BuluvoApp/2.0';
+
+/* ===================== 1010: FCM ===================== */
+// Arka plan/kapalı durumda gelen bildirimleri Android kendisi gösterir;
+// bu kanca yalnız veri mesajları için gerekir, boş kalması yeterli.
+@pragma('vm:entry-point')
+Future<void> fcmArkaPlan(RemoteMessage mesaj) async {}
+
+Future<void> fcmKur() async {
+  try {
+    await Firebase.initializeApp();
+    FirebaseMessaging.onBackgroundMessage(fcmArkaPlan);
+    await FirebaseMessaging.instance.requestPermission();
+  } catch (_) {}
+}
+
+Future<String?> fcmToken() async {
+  try { return await FirebaseMessaging.instance.getToken(); } catch (_) { return null; }
+}
 
 /* ===================== 1009: BİLDİRİMLER ===================== */
 const String kBldKanal = 'blv_bildirim';
@@ -152,6 +175,7 @@ void main() {
     statusBarIconBrightness: Brightness.light,
   ));
   bldKur().then((_) => bldAksamZamanla());
+  fcmKur();
   runApp(const BuluvoApp());
 }
 
@@ -370,6 +394,25 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
       await bldKur();
       await bldAksamZamanla();
       _bldSaatKur();
+      _fcmTokenGonder();
+      try {
+        FirebaseMessaging.instance.onTokenRefresh.listen((_) => _fcmTokenGonder());
+      } catch (_) {}
+    } catch (_) {}
+  }
+
+  // 1010: FCM cihaz token'ını sayfanın içinden gönder (oturum çerezi WebView'de).
+  String? _sonFcm;
+  Future<void> _fcmTokenGonder() async {
+    try {
+      final tk = await fcmToken();
+      if (tk == null || tk.length < 50 || tk == _sonFcm) return;
+      _sonFcm = tk;
+      final g = jsonEncode(tk);
+      await _c.runJavaScript(
+        "try{fetch('/_uye/fcm-kayit',{method:'POST',headers:{'content-type':'application/json'},"
+        "body:JSON.stringify({token:" + g + ",platform:'android'})});}catch(e){}",
+      ();
     } catch (_) {}
   }
 
