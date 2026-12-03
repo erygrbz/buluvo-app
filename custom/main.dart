@@ -3,6 +3,7 @@
 // + dış link + native Google Play Billing köprüsü
 // + k83: bağlantı yok ekranı, tema → durum çubuğu, yakınlaştırma kapalı.
 // + 1005: web sayfasının konum (GPS) isteği → Android konum izni.
+// + 1008: cihazdaki Google hesabıyla giriş (native hesap seçici); başarısızsa web akışı.
 // + 1007: gerçek sistem çubuğu boşlukları → CSS (--blv-ust/--blv-alt), klavye
 //         anında açılır (adjustResize).
 //
@@ -13,6 +14,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -21,6 +23,7 @@ import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 const String kSite = 'https://buluvo.com';
 const String kUa =
@@ -219,7 +222,60 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
       if (data is Map && data['tema'] != null) {
         _temaUygula(data['tema'].toString() == 'dark');
       }
+      if (data is Map && data['googleGiris'] == true) {
+        await _googleGiris();
+      }
     } catch (_) {}
+  }
+
+  // 1008: cihazdaki açık Google hesabıyla giriş.
+  // Sunucudan web istemci kimliğini alır, Google'ın kendi hesap seçicisini açar,
+  // idToken'ı WebView İÇİNDEN gönderir (oturum çerezi WebView'e düşsün diye).
+  bool _gGiris = false;
+  Future<String?> _googleIstemciId() async {
+    try {
+      final c = HttpClient();
+      c.connectionTimeout = const Duration(seconds: 8);
+      final req = await c.getUrl(Uri.parse('$kSite/_uye/google-ayar'));
+      req.headers.set('accept', 'application/json');
+      final res = await req.close();
+      final govde = await res.transform(utf8.decoder).join();
+      c.close();
+      final j = jsonDecode(govde);
+      if (j is Map && j['ok'] == true && j['clientId'] != null) {
+        return j['clientId'].toString();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> _googleGiris() async {
+    if (_gGiris) return;
+    _gGiris = true;
+    try {
+      final id = await _googleIstemciId();
+      if (id == null || id.isEmpty) { _googleWebeDus(); return; }
+      final gs = GoogleSignIn(serverClientId: id, scopes: const ['email', 'profile']);
+      try { await gs.signOut(); } catch (_) {}
+      final hesap = await gs.signIn();
+      if (hesap == null) return;                       // kullanıcı vazgeçti
+      final kimlik = await hesap.authentication;
+      final tk = kimlik.idToken;
+      if (tk == null || tk.isEmpty) { _googleWebeDus(); return; }
+      final js = "(function(){try{fetch('/_api/google-native',{method:'POST',headers:{'content-type':'application/json'},"
+          "body:JSON.stringify({idToken:'" + tk + "'})}).then(function(r){return r.json();}).then(function(j){"
+          "if(j&&j.ok){location.href=(j.yon||'/');}else{location.href='/auth/google';}})"
+          ".catch(function(){location.href='/auth/google';});}catch(e){location.href='/auth/google';}})();";
+      await _c.runJavaScript(js);
+    } catch (_) {
+      _googleWebeDus();
+    } finally {
+      _gGiris = false;
+    }
+  }
+
+  void _googleWebeDus() {
+    try { _c.runJavaScript("location.href='/auth/google';"); } catch (_) {}
   }
 
   Future<void> _satinAl(String sku) async {
