@@ -106,6 +106,8 @@ Future<void> bldAksamZamanla() async {
         an,
         _bldAyrinti(kBldKanalAksam, 'Akşam hatırlatması'),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
       );
     }
   } catch (_) {}
