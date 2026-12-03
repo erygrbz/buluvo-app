@@ -32,7 +32,7 @@ jobs:
         run: flutter create --org com.buluvo --project-name buluvo --platforms=android .
 
       - name: Paketleri ekle
-        run: flutter pub add webview_flutter webview_flutter_android in_app_purchase url_launcher image_picker 'permission_handler:^11.3.1'
+        run: flutter pub add webview_flutter webview_flutter_android in_app_purchase url_launcher image_picker 'permission_handler:^11.3.1' 'google_sign_in:^6.2.1'
 
       - name: Play Billing Library surumu kontrolu (Play sarti >= 8.0.0)
         run: |
@@ -229,8 +229,8 @@ jobs:
       - name: Kendi ekranimiz
         run: cp custom/main.dart lib/main.dart
 
-      - name: AAB derle (imzali release, versionCode 1007)
-        run: flutter build appbundle --release --build-number=1007 --build-name=2.0.7
+      - name: AAB derle (imzali release, versionCode 1008)
+        run: flutter build appbundle --release --build-number=1008 --build-name=2.0.8
 
       - name: AAB'yi yukle
         uses: actions/upload-artifact@v4
@@ -242,9 +242,9 @@ jobs:
       - name: GitHub Release (AAB dogrudan indirilebilir)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.7-b1007
-          name: Buluvo 2.0.7 (1007)
-          body: "Imzali Play AAB - versionCode 1007. Klavye aninda acilir (adjustResize), sistem cubugu bosluklari CSS degiskenine yazilir."
+          tag_name: v2.0.8-b1008
+          name: Buluvo 2.0.8 (1008)
+          body: "Imzali Play AAB - versionCode 1008. Cihazdaki Google hesabiyla giris (native hesap secici), basarisizsa web akisina duser."
           files: build/app/outputs/bundle/release/app-release.aab
 
       - name: AAB'yi aab-release dalina it (raw.githubusercontent.com CORS ile tarayicidan cekilebilsin)
@@ -254,5 +254,5 @@ jobs:
           cp "$GITHUB_WORKSPACE/build/app/outputs/bundle/release/app-release.aab" ./app-release.aab
           sha256sum app-release.aab | tee SHA256.txt
           git -c user.name=ci -c user.email=ci@buluvo.com add app-release.aab SHA256.txt
-          git -c user.name=ci -c user.email=ci@buluvo.com commit -qm "AAB 1007 (2.0.7)"
+          git -c user.name=ci -c user.email=ci@buluvo.com commit -qm "AAB 1008 (2.0.8)"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" aab-release
