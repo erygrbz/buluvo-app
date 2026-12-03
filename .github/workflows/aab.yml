@@ -32,7 +32,7 @@ jobs:
         run: flutter create --org com.buluvo --project-name buluvo --platforms=android .
 
       - name: Paketleri ekle
-        run: flutter pub add webview_flutter webview_flutter_android in_app_purchase url_launcher image_picker 'permission_handler:^11.3.1' 'google_sign_in:^6.2.1'
+        run: flutter pub add webview_flutter webview_flutter_android in_app_purchase url_launcher image_picker 'permission_handler:^11.3.1' 'google_sign_in:^6.2.1' shared_preferences flutter_local_notifications timezone
 
       - name: Play Billing Library surumu kontrolu (Play sarti >= 8.0.0)
         run: |
@@ -63,7 +63,7 @@ jobs:
 
       - name: Izinler (INTERNET + Play Billing + Konum)
         run: |
-          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="com.android.vending.BILLING"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="com.android.vending.BILLING"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n    <uses-permission android:name="android.permission.VIBRATE"/>\n    <application#' android/app/src/main/AndroidManifest.xml
           grep -c uses-permission android/app/src/main/AndroidManifest.xml
 
       - name: Paket adi com.buluvo.app + minSdk 24 + compileSdk/targetSdk 36 (Play sarti)
@@ -111,6 +111,40 @@ jobs:
           PY
           # Eski AGP ise compileSdk 36 uyarisini bastir (zararsiz)
           echo "android.suppressUnsupportedCompileSdk=36" >> android/gradle.properties
+
+      - name: 1009 — core library desugaring (flutter_local_notifications sarti)
+        run: |
+          python3 - <<'PY'
+          import glob, re, sys
+          files = glob.glob('android/app/build.gradle.kts') + glob.glob('android/app/build.gradle')
+          if not files:
+              print('HATA: app build.gradle bulunamadi'); sys.exit(1)
+          for f in files:
+              s = open(f).read()
+              kts = f.endswith('.kts')
+              if 'coreLibraryDesugaring' in s:
+                  print('zaten var:', f); continue
+              if kts:
+                  if 'isCoreLibraryDesugaringEnabled' not in s:
+                      s = re.sub(r'compileOptions\s*\{',
+                                 'compileOptions {\n        isCoreLibraryDesugaringEnabled = true',
+                                 s, count=1)
+                      if 'isCoreLibraryDesugaringEnabled' not in s:
+                          s = s.rstrip() + '\n\nandroid {\n    compileOptions {\n        isCoreLibraryDesugaringEnabled = true\n    }\n}\n'
+                  s = s.rstrip() + '\n\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+              else:
+                  if 'coreLibraryDesugaringEnabled' not in s:
+                      s = re.sub(r'compileOptions\s*\{',
+                                 'compileOptions {\n        coreLibraryDesugaringEnabled true',
+                                 s, count=1)
+                      if 'coreLibraryDesugaringEnabled' not in s:
+                          s = s.rstrip() + '\n\nandroid {\n    compileOptions {\n        coreLibraryDesugaringEnabled true\n    }\n}\n'
+                  s = s.rstrip() + '\n\ndependencies {\n    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"\n}\n'
+              open(f, 'w').write(s)
+              print('desugaring eklendi:', f)
+              if 'coreLibraryDesugaring' not in s:
+                  print('HATA: desugaring uygulanamadi'); sys.exit(1)
+          PY
 
       - name: Android SDK 36 bilesenleri (eksikse indir)
         run: |
@@ -229,8 +263,8 @@ jobs:
       - name: Kendi ekranimiz
         run: cp custom/main.dart lib/main.dart
 
-      - name: AAB derle (imzali release, versionCode 1008)
-        run: flutter build appbundle --release --build-number=1008 --build-name=2.0.8
+      - name: AAB derle (imzali release, versionCode 1009)
+        run: flutter build appbundle --release --build-number=1009 --build-name=2.0.9
 
       - name: AAB'yi yukle
         uses: actions/upload-artifact@v4
@@ -242,9 +276,9 @@ jobs:
       - name: GitHub Release (AAB dogrudan indirilebilir)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.8-b1008
-          name: Buluvo 2.0.8 (1008)
-          body: "Imzali Play AAB - versionCode 1008. Cihazdaki Google hesabiyla giris (native hesap secici), basarisizsa web akisina duser."
+          tag_name: v2.0.9-b1009
+          name: Buluvo 2.0.9 (1009)
+          body: "Imzali Play AAB - versionCode 1009. Mobil bildirimler: begeni / profil ziyareti / eslesme / yeni mesaj + aksam 19-23 arasi rastgele cevrimici bildirimi."
           files: build/app/outputs/bundle/release/app-release.aab
 
       - name: AAB'yi aab-release dalina it (raw.githubusercontent.com CORS ile tarayicidan cekilebilsin)
@@ -254,5 +288,5 @@ jobs:
           cp "$GITHUB_WORKSPACE/build/app/outputs/bundle/release/app-release.aab" ./app-release.aab
           sha256sum app-release.aab | tee SHA256.txt
           git -c user.name=ci -c user.email=ci@buluvo.com add app-release.aab SHA256.txt
-          git -c user.name=ci -c user.email=ci@buluvo.com commit -qm "AAB 1008 (2.0.8)"
+          git -c user.name=ci -c user.email=ci@buluvo.com commit -qm "AAB 1009 (2.0.9)"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" aab-release
