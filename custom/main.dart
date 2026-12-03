@@ -4,6 +4,7 @@
 // + k83: bağlantı yok ekranı, tema → durum çubuğu, yakınlaştırma kapalı.
 // + 1005: web sayfasının konum (GPS) isteği → Android konum izni.
 // + 1008: cihazdaki Google hesabıyla giriş (native hesap seçici); başarısızsa web akışı.
+// + 1011: uygulama ön plandayken de bildirim görünür (onMessage -> yerel bildirim).
 // + 1010: Firebase Cloud Messaging — uygulama tamamen kapalıyken de beğeni /
 //         eşleşme / mesaj bildirimi düşer. Cihaz token'ı WebView içinden
 //         /_uye/fcm-kayit'e gönderilir (oturum çerezi orada).
@@ -56,6 +57,15 @@ Future<void> fcmKur() async {
     await Firebase.initializeApp();
     FirebaseMessaging.onBackgroundMessage(fcmArkaPlan);
     await FirebaseMessaging.instance.requestPermission();
+    // 1011: uygulama açıkken Android bildirimi kendisi göstermez — biz gösteriyoruz
+    FirebaseMessaging.onMessage.listen((RemoteMessage m) {
+      try {
+        final b = m.notification?.title ?? (m.data['baslik']?.toString() ?? '');
+        final g = m.notification?.body ?? (m.data['metin']?.toString() ?? '');
+        if (b.isEmpty && g.isEmpty) return;
+        bldGoster(2200 + (m.messageId?.hashCode ?? 0).abs() % 500, b.isEmpty ? 'Buluvo' : b, g);
+      } catch (_) {}
+    });
   } catch (_) {}
 }
 
