@@ -3,6 +3,8 @@
 // + dış link + native Google Play Billing köprüsü
 // + k83: bağlantı yok ekranı, tema → durum çubuğu, yakınlaştırma kapalı.
 // + 1005: web sayfasının konum (GPS) isteği → Android konum izni.
+// + 1007: gerçek sistem çubuğu boşlukları → CSS (--blv-ust/--blv-alt), klavye
+//         anında açılır (adjustResize).
 //
 // Ödeme köprüsü: katman (BuluvoApp UA'sını tanıyınca) "Google Play ile öde"
 //   butonunu window.BLVNative.postMessage(JSON{sku}) çağırır. Flutter native
@@ -23,7 +25,7 @@ import 'package:permission_handler/permission_handler.dart';
 const String kSite = 'https://buluvo.com';
 const String kUa =
     'Mozilla/5.0 (Linux; Android 13; Buluvo) AppleWebKit/537.36 (KHTML, like Gecko) '
-    'Chrome/122.0.0.0 Mobile Safari/537.36 BuluvoApp/1.0';
+    'Chrome/122.0.0.0 Mobile Safari/537.36 BuluvoApp/2.0';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -55,7 +57,7 @@ class WebShell extends StatefulWidget {
   State<WebShell> createState() => _WebShellState();
 }
 
-class _WebShellState extends State<WebShell> {
+class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
   late final WebViewController _c;
   final InAppPurchase _iap = InAppPurchase.instance;
   StreamSubscription<List<PurchaseDetails>>? _iapSub;
@@ -66,14 +68,39 @@ class _WebShellState extends State<WebShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _webKur();
     _odemeKur();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _iapSub?.cancel();
     super.dispose();
+  }
+
+  // 1007: Android kenardan-kenara modunda WebView'de env(safe-area-inset-*) 0 döner.
+  // Gerçek sistem çubuğu yüksekliklerini CSS değişkeni olarak sayfaya yazıyoruz.
+  double _sonUst = -1, _sonAlt = -1;
+  void _bosluklariYaz() {
+    if (!mounted) return;
+    final mq = MediaQuery.of(context);
+    final ust = mq.viewPadding.top, alt = mq.viewPadding.bottom;
+    if ((ust - _sonUst).abs() < 0.5 && (alt - _sonAlt).abs() < 0.5) return;
+    _sonUst = ust;
+    _sonAlt = alt;
+    final js = "(function(){try{var h=document.documentElement;"
+        "h.style.setProperty('--blv-ust','" + ust.round().toString() + "px');"
+        "h.style.setProperty('--blv-alt','" + alt.round().toString() + "px');"
+        "h.setAttribute('data-blv-inset','1');}catch(e){}})();";
+    _c.runJavaScript(js).catchError((_) {});
+  }
+
+  @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _bosluklariYaz());
   }
 
   void _webKur() {
@@ -88,6 +115,9 @@ class _WebShellState extends State<WebShell> {
         },
         onPageFinished: (_) {
           _c.runJavaScript('window.BLVNativeReady=true;');
+          _sonUst = -1;
+          _sonAlt = -1;
+          _bosluklariYaz();
           if (!_hazir && mounted) setState(() => _hazir = true);
         },
         onWebResourceError: (err) {
@@ -280,6 +310,8 @@ class _WebShellState extends State<WebShell> {
         }
       },
       child: Scaffold(
+        // 1007: klavye açılınca sayfa anında yeniden boyutlanır
+        resizeToAvoidBottomInset: true,
         backgroundColor:
             _koyu ? const Color(0xFF080810) : const Color(0xFFF7F5FC),
         body: SafeArea(
