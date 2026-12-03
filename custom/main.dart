@@ -412,7 +412,7 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
       await _c.runJavaScript(
         "try{fetch('/_uye/fcm-kayit',{method:'POST',headers:{'content-type':'application/json'},"
         "body:JSON.stringify({token:" + g + ",platform:'android'})});}catch(e){}",
-      ();
+      );
     } catch (_) {}
   }
 
