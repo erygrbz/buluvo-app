@@ -4,6 +4,7 @@
 // + k83: bağlantı yok ekranı, tema → durum çubuğu, yakınlaştırma kapalı.
 // + 1005: web sayfasının konum (GPS) isteği → Android konum izni.
 // + 1008: cihazdaki Google hesabıyla giriş (native hesap seçici); başarısızsa web akışı.
+// + 1013: Google giriş hatasi sunucuya bildirilir; web akisina duserken login_hint tasinir.
 // + 1012: bildirimler sesli + titreşimli (yeni kanal blv_bildirim_v2, Importance.max).
 // + 1011: uygulama ön plandayken de bildirim görünür (onMessage -> yerel bildirim).
 // + 1010: Firebase Cloud Messaging — uygulama tamamen kapalıyken de beğeni /
@@ -463,33 +464,86 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
     return null;
   }
 
+  // 1013: her başarısızlık aşaması sunucuya bildirilir ve web akışına düşerken
+  // seçilen e-posta login_hint olarak taşınır (kullanıcı maili tekrar yazmasın).
+  Future<void> _googleHataBildir(String asama, String hata) async {
+    try {
+      final c = HttpClient();
+      c.connectionTimeout = const Duration(seconds: 5);
+      final req = await c.postUrl(Uri.parse('$kSite/_api/google-native-hata'));
+      req.headers.set('content-type', 'application/json');
+      req.add(utf8.encode(jsonEncode({
+        'asama': asama,
+        'hata': hata,
+        'surum': '1013',
+        'cihaz': Platform.operatingSystem + ' ' + Platform.operatingSystemVersion,
+      })));
+      final res = await req.close();
+      await res.drain();
+      c.close();
+    } catch (_) {}
+  }
+
   Future<void> _googleGiris() async {
     if (_gGiris) return;
     _gGiris = true;
+    String? mail;
     try {
       final id = await _googleIstemciId();
-      if (id == null || id.isEmpty) { _googleWebeDus(); return; }
+      if (id == null || id.isEmpty) {
+        await _googleHataBildir('istemci-id', 'google-ayar clientId bos');
+        _googleWebeDus(null); return;
+      }
       final gs = GoogleSignIn(serverClientId: id, scopes: const ['email', 'profile']);
       try { await gs.signOut(); } catch (_) {}
-      final hesap = await gs.signIn();
+      GoogleSignInAccount? hesap;
+      try {
+        hesap = await gs.signIn();
+      } catch (e) {
+        await _googleHataBildir('signIn', e.toString());
+        _googleWebeDus(null); return;
+      }
       if (hesap == null) return;                       // kullanıcı vazgeçti
-      final kimlik = await hesap.authentication;
-      final tk = kimlik.idToken;
-      if (tk == null || tk.isEmpty) { _googleWebeDus(); return; }
-      final js = "(function(){try{fetch('/_api/google-native',{method:'POST',headers:{'content-type':'application/json'},"
+      mail = hesap.email;
+      String? tk;
+      try {
+        final kimlik = await hesap.authentication;
+        tk = kimlik.idToken;
+      } catch (e) {
+        await _googleHataBildir('authentication', e.toString());
+        _googleWebeDus(mail); return;
+      }
+      if (tk == null || tk.isEmpty) {
+        await _googleHataBildir('idToken', 'idToken bos (serverClientId=' + id + ')');
+        _googleWebeDus(mail); return;
+      }
+      final String mailGuvenli =
+          (mail ?? '').replaceAll(RegExp(r"[^A-Za-z0-9@._+-]"), '');
+      final hintJs = mailGuvenli.isEmpty
+          ? "''"
+          : "'?login_hint=' + encodeURIComponent('" + mailGuvenli + "')";
+      final js = "(function(){var H=" + hintJs + ";function D(k){try{fetch('/_api/google-native-hata',"
+          "{method:'POST',headers:{'content-type':'application/json'},"
+          "body:JSON.stringify({asama:'sunucu',hata:String(k||''),surum:'1013'})});}catch(e){}"
+          "location.href='/auth/google'+H;}"
+          "try{fetch('/_api/google-native',{method:'POST',headers:{'content-type':'application/json'},"
           "body:JSON.stringify({idToken:'" + tk + "'})}).then(function(r){return r.json();}).then(function(j){"
-          "if(j&&j.ok){location.href=(j.yon||'/');}else{location.href='/auth/google';}})"
-          ".catch(function(){location.href='/auth/google';});}catch(e){location.href='/auth/google';}})();";
+          "if(j&&j.ok){location.href=(j.yon||'/');}else{D(j&&j.hata);}})"
+          ".catch(function(e){D('fetch:'+e);});}catch(e){D('js:'+e);}})();";
       await _c.runJavaScript(js);
-    } catch (_) {
-      _googleWebeDus();
+    } catch (e) {
+      await _googleHataBildir('genel', e.toString());
+      _googleWebeDus(mail);
     } finally {
       _gGiris = false;
     }
   }
 
-  void _googleWebeDus() {
-    try { _c.runJavaScript("location.href='/auth/google';"); } catch (_) {}
+  void _googleWebeDus([String? eposta]) {
+    final ek = (eposta == null || eposta.isEmpty)
+        ? ''
+        : '?login_hint=' + Uri.encodeQueryComponent(eposta);
+    try { _c.runJavaScript("location.href='/auth/google" + ek + "';"); } catch (_) {}
   }
 
   Future<void> _satinAl(String sku) async {
