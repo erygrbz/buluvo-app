@@ -4,6 +4,7 @@
 // + k83: bağlantı yok ekranı, tema → durum çubuğu, yakınlaştırma kapalı.
 // + 1005: web sayfasının konum (GPS) isteği → Android konum izni.
 // + 1008: cihazdaki Google hesabıyla giriş (native hesap seçici); başarısızsa web akışı.
+// + 1012: bildirimler sesli + titreşimli (yeni kanal blv_bildirim_v2, Importance.max).
 // + 1011: uygulama ön plandayken de bildirim görünür (onMessage -> yerel bildirim).
 // + 1010: Firebase Cloud Messaging — uygulama tamamen kapalıyken de beğeni /
 //         eşleşme / mesaj bildirimi düşer. Cihaz token'ı WebView içinden
@@ -74,7 +75,7 @@ Future<String?> fcmToken() async {
 }
 
 /* ===================== 1009: BİLDİRİMLER ===================== */
-const String kBldKanal = 'blv_bildirim';
+const String kBldKanal = 'blv_bildirim_v2';
 const String kBldKanalAksam = 'blv_aksam';
 final FlutterLocalNotificationsPlugin kBld = FlutterLocalNotificationsPlugin();
 bool _bldHazir = false;
@@ -92,7 +93,10 @@ Future<void> bldKur() async {
     await and?.createNotificationChannel(const AndroidNotificationChannel(
       kBldKanal, 'Beğeni, eşleşme ve mesaj',
       description: 'Biri seni beğendi, profiline baktı, eşleştiniz, mesaj geldi',
-      importance: Importance.high,
+      importance: Importance.max,
+      playSound: true,
+      enableVibration: true,
+      enableLights: true,
     ));
     await and?.createNotificationChannel(const AndroidNotificationChannel(
       kBldKanalAksam, 'Akşam hatırlatması',
@@ -107,7 +111,8 @@ Future<void> bldKur() async {
 NotificationDetails _bldAyrinti(String kanal, String ad) => NotificationDetails(
       android: AndroidNotificationDetails(
         kanal, ad,
-        importance: Importance.high, priority: Priority.high,
+        importance: Importance.max, priority: Priority.high,
+        playSound: true, enableVibration: true,
         styleInformation: const BigTextStyleInformation(''),
       ),
     );
