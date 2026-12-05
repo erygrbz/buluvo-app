@@ -475,7 +475,7 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
       req.add(utf8.encode(jsonEncode({
         'asama': asama,
         'hata': hata,
-        'surum': '1013',
+        'surum': '1014',
         'cihaz': Platform.operatingSystem + ' ' + Platform.operatingSystemVersion,
       })));
       final res = await req.close();
@@ -524,7 +524,7 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
           : "'?login_hint=' + encodeURIComponent('" + mailGuvenli + "')";
       final js = "(function(){var H=" + hintJs + ";function D(k){try{fetch('/_api/google-native-hata',"
           "{method:'POST',headers:{'content-type':'application/json'},"
-          "body:JSON.stringify({asama:'sunucu',hata:String(k||''),surum:'1013'})});}catch(e){}"
+          "body:JSON.stringify({asama:'sunucu',hata:String(k||''),surum:'1014'})});}catch(e){}"
           "location.href='/auth/google'+H;}"
           "try{fetch('/_api/google-native',{method:'POST',headers:{'content-type':'application/json'},"
           "body:JSON.stringify({idToken:'" + tk + "'})}).then(function(r){return r.json();}).then(function(j){"
@@ -539,11 +539,71 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
     }
   }
 
+  // 1014: Google akisi artik DIS tarayicida. Gomulu WebView'de Google OAuth'u
+  // engelleyebiliyor, yerel SDK ise imza uyusmazliginda DEVELOPER_ERROR (10)
+  // veriyor. Dis tarayicida acip oturumu tek kullanimlik anahtarla geri aliyoruz.
+  bool _gBekle = false;
+
+  String _nonceUret() {
+    const h = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    final r = Random.secure();
+    final b = StringBuffer();
+    for (var i = 0; i < 32; i++) {
+      b.write(h[r.nextInt(h.length)]);
+    }
+    return b.toString();
+  }
+
   void _googleWebeDus([String? eposta]) {
-    final ek = (eposta == null || eposta.isEmpty)
-        ? ''
-        : '?login_hint=' + Uri.encodeQueryComponent(eposta);
-    try { _c.runJavaScript("location.href='/auth/google" + ek + "';"); } catch (_) {}
+    _googleDisTarayici(eposta);
+  }
+
+  Future<void> _googleDisTarayici([String? eposta]) async {
+    if (_gBekle) return;
+    _gBekle = true;
+    final n = _nonceUret();
+    var adres = kSite + '/auth/google?app=' + n;
+    if (eposta != null && eposta.isNotEmpty) {
+      adres += '&login_hint=' + Uri.encodeQueryComponent(eposta);
+    }
+    try {
+      await launchUrl(Uri.parse(adres), mode: LaunchMode.externalApplication);
+    } catch (e) {
+      _gBekle = false;
+      await _googleHataBildir('dis-tarayici', e.toString());
+      try { _c.runJavaScript("location.href='/auth/google';"); } catch (_) {}
+      return;
+    }
+    for (var i = 0; i < 90; i++) {
+      await Future.delayed(const Duration(seconds: 2));
+      String? tk;
+      try {
+        final c = HttpClient();
+        c.connectionTimeout = const Duration(seconds: 5);
+        final req = await c.getUrl(Uri.parse(kSite + '/_api/app-oturum?n=' + n));
+        final res = await req.close();
+        final govde = await res.transform(utf8.decoder).join();
+        c.close();
+        final j = jsonDecode(govde);
+        if (j is Map && j['ok'] == true && j['token'] != null) {
+          tk = j['token'].toString();
+        }
+      } catch (_) {}
+      if (tk != null && tk.isNotEmpty) {
+        try {
+          await WebViewCookieManager().setCookie(WebViewCookie(
+            name: 'buluvo_session',
+            value: tk,
+            domain: Uri.parse(kSite).host,
+            path: '/',
+          ));
+        } catch (_) {}
+        try { await _c.loadRequest(Uri.parse(kSite + '/')); } catch (_) {}
+        _gBekle = false;
+        return;
+      }
+    }
+    _gBekle = false;
   }
 
   Future<void> _satinAl(String sku) async {
