@@ -275,12 +275,17 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
   void _webKur() {
     final c = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xFF080810))
+      ..setBackgroundColor(const Color(0xFF2B1B4D))   // 1015: siyah yerine marka moru
       ..setUserAgent(kUa)
       ..addJavaScriptChannel('BLVNative', onMessageReceived: _jsMesaj)
       ..setNavigationDelegate(NavigationDelegate(
         onPageStarted: (_) {
           if (_hata && mounted) setState(() => _hata = false);
+        },
+        onProgress: (p) {
+          // 1015: sayfa %45'e gelince WebView gorunsun; katmanin kendi BULUVO
+          // acilis ekrani boyanmis olur, siyah bekleme biter.
+          if (p >= 45 && !_hazir && mounted) setState(() => _hazir = true);
         },
         onPageFinished: (_) {
           _c.runJavaScript('window.BLVNativeReady=true;');
@@ -475,7 +480,7 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
       req.add(utf8.encode(jsonEncode({
         'asama': asama,
         'hata': hata,
-        'surum': '1014',
+        'surum': '1015',
         'cihaz': Platform.operatingSystem + ' ' + Platform.operatingSystemVersion,
       })));
       final res = await req.close();
@@ -494,21 +499,36 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
         await _googleHataBildir('istemci-id', 'google-ayar clientId bos');
         _googleWebeDus(null); return;
       }
-      final gs = GoogleSignIn(serverClientId: id, scopes: const ['email', 'profile']);
-      try { await gs.signOut(); } catch (_) {}
-      GoogleSignInAccount? hesap;
+      // 1015: google_sign_in 7 — Android Credential Manager.
+      // Eski (legacy) Google Sign-In API kapatiliyor; yeni Android surumlerinde
+      // yapilandirma dogru olsa bile DEVELOPER_ERROR (10) donuyordu. Yeni API
+      // uygulamanin ICINDE alttan hesap secici aciyor, tarayici acilmiyor.
+      final gs = GoogleSignIn.instance;
       try {
-        hesap = await gs.signIn();
+        await gs.initialize(serverClientId: id);
       } catch (e) {
-        await _googleHataBildir('signIn', e.toString());
+        await _googleHataBildir('initialize', e.toString());
         _googleWebeDus(null); return;
       }
-      if (hesap == null) return;                       // kullanıcı vazgeçti
+      if (!gs.supportsAuthenticate()) {
+        await _googleHataBildir('destek', 'authenticate desteklenmiyor');
+        _googleWebeDus(null); return;
+      }
+      GoogleSignInAccount hesap;
+      try {
+        hesap = await gs.authenticate();
+      } on GoogleSignInException catch (e) {
+        if (e.code == GoogleSignInExceptionCode.canceled) { return; }   // vazgecti
+        await _googleHataBildir('authenticate', e.code.toString() + ' ' + (e.description ?? ''));
+        _googleWebeDus(null); return;
+      } catch (e) {
+        await _googleHataBildir('authenticate', e.toString());
+        _googleWebeDus(null); return;
+      }
       mail = hesap.email;
       String? tk;
       try {
-        final kimlik = await hesap.authentication;
-        tk = kimlik.idToken;
+        tk = hesap.authentication.idToken;
       } catch (e) {
         await _googleHataBildir('authentication', e.toString());
         _googleWebeDus(mail); return;
@@ -524,7 +544,7 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
           : "'?login_hint=' + encodeURIComponent('" + mailGuvenli + "')";
       final js = "(function(){var H=" + hintJs + ";function D(k){try{fetch('/_api/google-native-hata',"
           "{method:'POST',headers:{'content-type':'application/json'},"
-          "body:JSON.stringify({asama:'sunucu',hata:String(k||''),surum:'1014'})});}catch(e){}"
+          "body:JSON.stringify({asama:'sunucu',hata:String(k||''),surum:'1015'})});}catch(e){}"
           "location.href='/auth/google'+H;}"
           "try{fetch('/_api/google-native',{method:'POST',headers:{'content-type':'application/json'},"
           "body:JSON.stringify({idToken:'" + tk + "'})}).then(function(r){return r.json();}).then(function(j){"
@@ -567,7 +587,8 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
       adres += '&login_hint=' + Uri.encodeQueryComponent(eposta);
     }
     try {
-      await launchUrl(Uri.parse(adres), mode: LaunchMode.externalApplication);
+      // 1015: ayri tarayici uygulamasi yerine uygulama ici sekme (Custom Tab)
+      await launchUrl(Uri.parse(adres), mode: LaunchMode.inAppBrowserView);
     } catch (e) {
       _gBekle = false;
       await _googleHataBildir('dis-tarayici', e.toString());
@@ -598,6 +619,7 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
             path: '/',
           ));
         } catch (_) {}
+        try { await closeInAppWebView(); } catch (_) {}
         try { await _c.loadRequest(Uri.parse(kSite + '/')); } catch (_) {}
         _gBekle = false;
         return;
@@ -719,7 +741,13 @@ class _Splash extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: const Color(0xFF080810),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFF2B1B4D), Color(0xFF5B2B63), Color(0xFF8E2F63)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
