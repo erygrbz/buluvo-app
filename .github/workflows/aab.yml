@@ -311,8 +311,8 @@ jobs:
       - name: Kendi ekranimiz
         run: cp custom/main.dart lib/main.dart
 
-      - name: AAB derle (imzali release, versionCode 1013)
-        run: flutter build appbundle --release --build-number=1013 --build-name=2.1.3
+      - name: AAB derle (imzali release, versionCode 1014)
+        run: flutter build appbundle --release --build-number=1014 --build-name=2.1.4
 
       - name: AAB'yi yukle
         uses: actions/upload-artifact@v4
@@ -324,9 +324,9 @@ jobs:
       - name: GitHub Release (AAB dogrudan indirilebilir)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.1.3-b1013
-          name: Buluvo 2.1.3 (1013)
-          body: "Imzali Play AAB - versionCode 1013. Google ile giris: hata sunucuya bildirilir, web akisina duserken e-posta login_hint ile tasinir (mail bir daha sorulmaz)."
+          tag_name: v2.1.4-b1014
+          name: Buluvo 2.1.4 (1014)
+          body: "Imzali Play AAB - versionCode 1014. Google ile giris artik dis tarayicida aciliyor; oturum tek kullanimlik anahtarla uygulamaya geri tasiniyor. google-services.json icine Android OAuth istemcileri eklendi."
           files: build/app/outputs/bundle/release/app-release.aab
 
       - name: AAB'yi aab-release dalina it (raw.githubusercontent.com CORS ile tarayicidan cekilebilsin)
@@ -336,5 +336,5 @@ jobs:
           cp "$GITHUB_WORKSPACE/build/app/outputs/bundle/release/app-release.aab" ./app-release.aab
           sha256sum app-release.aab | tee SHA256.txt
           git -c user.name=ci -c user.email=ci@buluvo.com add app-release.aab SHA256.txt
-          git -c user.name=ci -c user.email=ci@buluvo.com commit -qm "AAB 1013 (2.1.3)"
+          git -c user.name=ci -c user.email=ci@buluvo.com commit -qm "AAB 1014 (2.1.4)"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" aab-release
