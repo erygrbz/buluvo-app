@@ -14,6 +14,30 @@
       },
       "oauth_client": [
         {
+          "client_id": "972797405088-7hm3m3emckde1t5sohupee8p09m9j2h2.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.buluvo.app",
+            "certificate_hash": "eb5e5176b029d515466d86137b59f39f89cbd51b"
+          }
+        },
+        {
+          "client_id": "972797405088-4mt72ab7vd934lce6g9b0bd686dav0jp.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.buluvo.app",
+            "certificate_hash": "5697a8d62aef0f690bbf11a13c1df9d2922048bd"
+          }
+        },
+        {
+          "client_id": "972797405088-jikigb38q999i6hfk11jh7q9v21fh6km.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.buluvo.app",
+            "certificate_hash": "324223e883a5eed473a225db6408283799a01634"
+          }
+        },
+        {
           "client_id": "972797405088-ecllt6gs3m2o1hmt0kuamqc60u49jcmr.apps.googleusercontent.com",
           "client_type": 3
         }
