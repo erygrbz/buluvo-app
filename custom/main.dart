@@ -480,7 +480,7 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
       req.add(utf8.encode(jsonEncode({
         'asama': asama,
         'hata': hata,
-        'surum': '1015',
+        'surum': '1016',
         'cihaz': Platform.operatingSystem + ' ' + Platform.operatingSystemVersion,
       })));
       final res = await req.close();
@@ -493,6 +493,8 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
     if (_gGiris) return;
     _gGiris = true;
     String? mail;
+    final int _t0 = DateTime.now().millisecondsSinceEpoch;
+    await _googleHataBildir('basladi', 'yerel akis basladi');   // 1016
     try {
       final id = await _googleIstemciId();
       if (id == null || id.isEmpty) {
@@ -518,7 +520,15 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
       try {
         hesap = await gs.authenticate();
       } on GoogleSignInException catch (e) {
-        if (e.code == GoogleSignInExceptionCode.canceled) { return; }   // vazgecti
+        final int _ge = DateTime.now().millisecondsSinceEpoch - _t0;
+        if (e.code == GoogleSignInExceptionCode.canceled) {
+          // 1016: 'canceled' hem gercek vazgecis hem de sessiz basarisizlik
+          // olabiliyor. Kullanici hesap secmeye vakit bulduysa (1,5 sn+)
+          // bunu basarisizlik sayip tarayici sekmesine dusuyoruz.
+          await _googleHataBildir('vazgecildi', 'sure=' + _ge.toString() + 'ms');
+          if (_ge >= 1500) { _googleWebeDus(null); }
+          return;
+        }
         await _googleHataBildir('authenticate', e.code.toString() + ' ' + (e.description ?? ''));
         _googleWebeDus(null); return;
       } catch (e) {
@@ -544,7 +554,7 @@ class _WebShellState extends State<WebShell> with WidgetsBindingObserver {
           : "'?login_hint=' + encodeURIComponent('" + mailGuvenli + "')";
       final js = "(function(){var H=" + hintJs + ";function D(k){try{fetch('/_api/google-native-hata',"
           "{method:'POST',headers:{'content-type':'application/json'},"
-          "body:JSON.stringify({asama:'sunucu',hata:String(k||''),surum:'1015'})});}catch(e){}"
+          "body:JSON.stringify({asama:'sunucu',hata:String(k||''),surum:'1016'})});}catch(e){}"
           "location.href='/auth/google'+H;}"
           "try{fetch('/_api/google-native',{method:'POST',headers:{'content-type':'application/json'},"
           "body:JSON.stringify({idToken:'" + tk + "'})}).then(function(r){return r.json();}).then(function(j){"
