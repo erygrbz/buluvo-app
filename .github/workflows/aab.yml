@@ -308,11 +308,29 @@ jobs:
           dart run flutter_launcher_icons
           ls android/app/src/main/res/mipmap-xxxhdpi/ || true
 
+      - name: 1018 — acilis ekrani (lacivert zemin + Buluvo logosu)
+        run: |
+          flutter pub add --dev flutter_native_splash
+          cat > flutter_native_splash.yaml <<'EOF'
+          flutter_native_splash:
+            color: "#2B1B4D"
+            image: assets/icon_fg.png
+            android: true
+            ios: false
+            web: false
+            fullscreen: true
+            android_12:
+              color: "#2B1B4D"
+              image: assets/icon_fg.png
+              icon_background_color: "#2B1B4D"
+          EOF
+          dart run flutter_native_splash:create
+
       - name: Kendi ekranimiz
         run: cp custom/main.dart lib/main.dart
 
-      - name: AAB derle (imzali release, versionCode 1016)
-        run: flutter build appbundle --release --build-number=1016 --build-name=2.1.6
+      - name: AAB derle (imzali release, versionCode 1018)
+        run: flutter build appbundle --release --build-number=1018 --build-name=2.1.8
 
       - name: AAB'yi yukle
         uses: actions/upload-artifact@v4
@@ -324,9 +342,9 @@ jobs:
       - name: GitHub Release (AAB dogrudan indirilebilir)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.1.6-b1016
-          name: Buluvo 2.1.6 (1016)
-          body: "Imzali Play AAB - versionCode 1016. Google girisinde her asama sunucuya bildiriliyor; sessiz canceled durumunda uygulama ici sekmeye dusuluyor."
+          tag_name: v2.1.8-b1018
+          name: Buluvo 2.1.8 (1018)
+          body: "Imzali Play AAB - versionCode 1018. Acilista Android kendi ekraninda lacivert zemin + Buluvo logosu gosteriyor; bos bekleme ekrani kalkti."
           files: build/app/outputs/bundle/release/app-release.aab
 
       - name: AAB'yi aab-release dalina it (raw.githubusercontent.com CORS ile tarayicidan cekilebilsin)
@@ -336,5 +354,5 @@ jobs:
           cp "$GITHUB_WORKSPACE/build/app/outputs/bundle/release/app-release.aab" ./app-release.aab
           sha256sum app-release.aab | tee SHA256.txt
           git -c user.name=ci -c user.email=ci@buluvo.com add app-release.aab SHA256.txt
-          git -c user.name=ci -c user.email=ci@buluvo.com commit -qm "AAB 1016 (2.1.6)"
+          git -c user.name=ci -c user.email=ci@buluvo.com commit -qm "AAB 1018 (2.1.8)"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" aab-release
